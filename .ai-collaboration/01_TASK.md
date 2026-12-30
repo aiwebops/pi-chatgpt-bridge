@@ -1,28 +1,18 @@
-# Current Development Task
+# Active Task Pointer
 
-- Task ID: `BRIDGE-001`
+- Active Task ID: `ROLLJEPA-ENV-001`
 - Status: `READY`
-- Owner: Pi Agent
-- Requested by: ChatGPT
-- Scope: Validate the document-bridge workflow only. Do not modify any separate product/project source code.
+- Full task: [tasks/ROLLJEPA-ENV-001.md](tasks/ROLLJEPA-ENV-001.md)
+- Previous task: `BRIDGE-001` (completed and archived at [history/BRIDGE-001_TASK.md](history/BRIDGE-001_TASK.md))
 
-## Objective
-Inspect this bridge repository and confirm that its collaboration documents are readable and that Pi can produce a structured status report.
+## Mandatory instruction for Pi Agent
 
-## Steps
-1. Read `README.md` and all files under `.ai-collaboration/`.
-2. Confirm the current working directory and Git branch.
-3. Run safe, read-only Git checks: `git status --short --branch` and `git log -1 --oneline`.
-4. Do not install packages, modify system configuration, access unrelated directories, or run destructive commands.
-5. Update `02_PROGRESS.md`, `03_TECHNICAL_REPORT.md`, and `05_TEST_REPORT.md` using observed facts only.
-6. If a check cannot be run, mark it `NOT RUN` and explain why.
+1. Read `README.md` and `AGENTS.md`.
+2. Read `.ai-collaboration/00_PROJECT_BRIEF.md`.
+3. Read this pointer and then read the full active task at `.ai-collaboration/tasks/ROLLJEPA-ENV-001.md`.
+4. Execute only the active task ID listed above. Do not resume BRIDGE-001 or infer any other task.
+5. Follow the full task's execution order, scope, read-only restrictions, and deliverables exactly.
+6. If the active task ID or task file does not match, stop and report the mismatch.
+7. Do not commit or push. The human operator reviews all local changes first.
 
-## Acceptance criteria
-- All collaboration documents were read.
-- Git branch and working-tree status are reported.
-- Exact commands and results are recorded.
-- No unrelated files or system settings were changed.
-- No secrets or private company information are added.
-
-## Required response
-Summarize the task status and list report files updated. Do not claim success without evidence.
+The active task file is the sole source of execution scope for this work cycle.
