@@ -24,3 +24,20 @@ This repository is public. Never commit source code, datasets, model weights, lo
 
 ## Important limitation
 ChatGPT cannot see the local Pi process or automatically poll this repository in this setup. The user must synchronize Git and provide the repository URL or upload the relevant report files in the ChatGPT conversation.
+
+## Pi Runner MVP
+A small, safe, manually started Python runner that polls GitHub Issues and invokes
+the locally installed Pi Agent only after explicit approval. See
+[docs/RUNNER_SETUP.md](docs/RUNNER_SETUP.md) for setup, operations, and rollback.
+
+```bash
+python -m runner --help                 # help
+python -m runner status                 # config + queue state (no secrets)
+python -m runner list                   # list eligible open issues
+python -m runner run                    # dry-run (default)
+python -m runner run --execute --issue 12   # real run, requires confirmation
+```
+
+Key safety properties: dry-run by default, never a shell, issue text is task
+context (not a command), working-directory allowlist, and a SQLite ledger with a
+`UNIQUE(repository, issue_number)` constraint that prevents duplicate execution.

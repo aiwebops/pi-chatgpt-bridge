@@ -1,0 +1,31 @@
+# --- Local-only / secrets (never commit) ---
+runner/config.local.json
+.env
+.env.*
+*.token
+*.pem
+credentials*
+
+# --- SQLite ledger ---
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+runner/ledger.db*
+
+# --- Generated logs and reports ---
+runner/logs/
+runner/reports/
+*.log
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# --- Temporary worktrees / scratch ---
+worktrees/
+*.zip

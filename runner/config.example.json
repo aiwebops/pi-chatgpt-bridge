@@ -1,0 +1,17 @@
+{
+  "repository": "aiwebops/pi-chatgpt-bridge",
+  "label": "pi-runner",
+  "marker": "[pi-run]",
+  "work_dir": "/mnt/e/workspace/your-project",
+  "allowed_dirs": [
+    "/mnt/e/workspace/your-project"
+  ],
+  "pi_command": [
+    "pi"
+  ],
+  "pi_model": "deepseek/deepseek-v4-pro",
+  "db_path": "runner/ledger.db",
+  "report_dir": "runner/reports",
+  "log_dir": "runner/logs",
+  "timeout_seconds": 1800
+}
