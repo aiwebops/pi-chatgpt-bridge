@@ -1,0 +1,36 @@
+{
+  "task_id": "INFRA-GIT-AUTH-002",
+  "status": "SYNCED",
+  "already_synced": false,
+  "branch": "task/infra-git-auth-002",
+  "base_commit": "2d4da6dc4013dd4129af72355d803e8fbe8a39ff",
+  "local_sha": "8be6532bd8f87a27a9c92b2903685b55a808aeb2",
+  "remote_sha": "8be6532bd8f87a27a9c92b2903685b55a808aeb2",
+  "sha_verified": true,
+  "wsl": true,
+  "http_version": "HTTP/1.1",
+  "credential_helper": "windows-gcm",
+  "tests": [
+    {"command": "python -m pytest -q", "exit_code": 0, "result": "32 passed, 1 skipped"},
+    {"command": "python -m unittest discover -s tests -q", "exit_code": 0, "result": "Ran 33 tests ... OK (skipped=1)"},
+    {"command": "RUN_WSL2_PUSH_TEST=1 python -m pytest tests/test_integration_wsl2.py::TestWSL2RealPush -q", "exit_code": 0, "result": "1 passed"},
+    {"command": "python -m runner --help", "exit_code": 0, "result": "usage printed"}
+  ],
+  "secret_scan_hits": 0,
+  "push_attempts": [
+    {"attempt": 1, "result": "success", "detail": "[new branch] task/infra-git-auth-002"}
+  ],
+  "files_changed": [
+    "runner/closeout.py",
+    "runner/__main__.py",
+    "runner/__init__.py",
+    "tests/test_closeout.py",
+    "tests/test_integration_wsl2.py",
+    ".gitignore",
+    ".ai-collaboration/reports/INFRA-GIT-AUTH-002_PROGRESS.md",
+    ".ai-collaboration/reports/INFRA-GIT-AUTH-002_TECHNICAL_REPORT.md",
+    ".ai-collaboration/reports/INFRA-GIT-AUTH-002_TEST_REPORT.md",
+    ".ai-collaboration/reports/INFRA-GIT-AUTH-002_CLOSEOUT.md",
+    ".ai-collaboration/reports/INFRA-GIT-AUTH-002_CLOSEOUT.json"
+  ]
+}
