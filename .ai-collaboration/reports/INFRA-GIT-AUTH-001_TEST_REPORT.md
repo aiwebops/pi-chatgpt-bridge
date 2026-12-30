@@ -8,9 +8,9 @@
 
 | Command | Exit code | Result |
 |---|---|---|
-| `PYTHONPATH=~/.local/share/pytest-bundle/... python3 -m pytest tests/test_closeout.py -q` | 0 | `27 passed` |
-| `PYTHONPATH=~/.local/share/pytest-bundle/... python3 -m pytest -q` | 0 | `27 passed in 0.22s` |
-| `python3 -m unittest discover -s tests -q` | 0 | `Ran 27 tests ... OK` |
+| `PYTHONPATH=~/.local/share/pytest-bundle/... python3 -m pytest tests/test_closeout.py -q` | 0 | `28 passed` |
+| `PYTHONPATH=~/.local/share/pytest-bundle/... python3 -m pytest -q` | 0 | `28 passed in 0.39s` |
+| `python3 -m unittest discover -s tests -q` | 0 | `Ran 28 tests ... OK` |
 | `python3 -m runner --help` | 0 | usage printed |
 
 All tests are offline: no network access and no real `git` invocation (a
@@ -23,7 +23,7 @@ stateful fake `Git` wrapper is injected).
 | 1 | HTTP/1.1 + non-interactive env | `TestGitEnvNonInteractive`, `TestPreflightAndCredential.test_preflight_reads_config` | PASS |
 | 2 | Credential helper missing/unavailable | `test_credential_missing` | PASS |
 | 3 | No token leakage | `TestScanForSecrets.test_hits_do_not_contain_secret_text`, `test_credential_check_never_leaks_password` | PASS |
-| 4 | Transient TLS failure → retry succeeds | `TestPushWithRetry.test_retries_transient_then_succeeds` | PASS |
+| 4 | Transient TLS failure → retry succeeds | `TestPushWithRetry.test_retries_transient_then_succeeds`, `test_transient_empty_reply` | PASS |
 | 5 | Auth failure stops (no infinite retry) | `test_auth_stops_without_retry` | PASS |
 | 6 | Non-fast-forward/branch protection stops | `test_non_fast_forward_stops` | PASS |
 | 7 | Push success + remote SHA equality | `TestRunWorkflow.test_success_synced` | PASS |

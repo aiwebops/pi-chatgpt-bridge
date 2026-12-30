@@ -95,6 +95,10 @@ class TestClassifyPushError(unittest.TestCase):
         err = classify_push_error("Failed to connect to github.com port 443", 128)
         self.assertIsInstance(err, TransientError)
 
+    def test_transient_empty_reply(self):
+        err = classify_push_error("Empty reply from server", 128)
+        self.assertIsInstance(err, TransientError)
+
     def test_auth(self):
         err = classify_push_error("could not read Username for 'https://github.com'", 128)
         self.assertIsInstance(err, AuthError)

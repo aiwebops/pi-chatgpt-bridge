@@ -106,7 +106,7 @@ def classify_push_error(stderr: str, returncode: int) -> CloseoutError:
         "gnutls", "tls", "could not resolve host", "failed to connect",
         "couldn't connect", "connection timed out", "connection reset",
         "recv error", "network is unreachable", "temporarily unavailable",
-        "early eof", "broken pipe",
+        "early eof", "broken pipe", "empty reply",
     )):
         return TransientError(f"transient network/tls failure: {stderr.strip()[:200]}")
     return CloseoutError(f"push failed (exit {returncode}): {stderr.strip()[:200]}")
