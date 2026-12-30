@@ -37,3 +37,22 @@
 ## Change control
 
 This file is a ChatGPT observation report. It does not replace or update the Pi-owned task reports. The active task pointer and historical BRIDGE-001 reports were left unchanged.
+
+
+## Pi status snapshot supplied by operator (2026-12-30)
+
+The operator pasted the following current Pi display:
+- Active task: `ROLLJEPA-ENV-001 (READY)`
+- `RUNNER-V2-WIN-001 = QUEUED`
+- PR #3 = open, not approved
+- PR #2 = open draft (framework design)
+
+Interpretation:
+- The active task pointer has not advanced; the Roll-JEPA environment assessment remains the next task.
+- Runner V2 remains queued and must not be started concurrently with the active assessment.
+- PR #3 and PR #2 remain pending review/approval.
+- This is a status snapshot reported by the operator from Pi's interface, not a live process heartbeat or independently verified execution log.
+
+Automation requirement:
+- The Runner should publish task state transitions and periodic sanitized heartbeats to GitHub (for example, a dedicated status file or Issue comments) so the operator does not need to copy Pi terminal output into ChatGPT.
+- Until that capability is implemented and tested, Pi must explicitly commit/push its progress reports, or the operator must synchronize them after Pi finishes.
