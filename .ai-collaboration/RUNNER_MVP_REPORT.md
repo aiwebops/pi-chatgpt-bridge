@@ -5,6 +5,7 @@
 - Status: `DONE`
 - Branch: `task/pi-runner-mvp` (base: `main`)
 - Updated at: `2026-12-30 10:30 CST`
+- Follow-up: Windows SQLite file-lock fix — see `.ai-collaboration/REPORTS/LEDGER_WINDOWS_FIX.md`
 
 ## 1. Pi CLI verification (observed, not assumed)
 
@@ -68,7 +69,7 @@ PYTHONPATH=~/.local/share/pytest-bundle/root/usr/lib/python3/dist-packages pytho
 ```
 
 - Exit code: `0`
-- Output: `40 passed in 0.83s`
+- Output: `42 passed in 1.59s`
 
 ### Command 2 (stdlib unittest, no pytest required)
 
@@ -77,9 +78,18 @@ python3 -m unittest discover -s tests -v
 ```
 
 - Exit code: `0`
-- Output: `Ran 40 tests in 0.215s` — `OK`
+- Output: `Ran 42 tests ...` — `OK`
 
-### Command 3 (CLI help)
+### Command 3 (Windows pytest — conda env `pi-bridge-test`, Python 3.12.16, pytest 9.2.0)
+
+```
+python -m pytest -q
+```
+
+- Exit code: `0`
+- Output: `42 passed in 0.33s`
+
+### Command 4 (CLI help)
 
 ```
 python3 -m runner --help
@@ -88,7 +98,7 @@ python3 -m runner --help
 - Exit code: `0`
 - Output: usage line with `{status,list,run}` and all options.
 
-### Command 4 (status, no token)
+### Command 5 (status, no token)
 
 ```
 env -u GITHUB_TOKEN python3 -m runner --config /tmp/pi-runner-config.json status
@@ -98,7 +108,7 @@ env -u GITHUB_TOKEN python3 -m runner --config /tmp/pi-runner-config.json status
 - Output: configuration summary; `GITHUB_TOKEN: NOT SET`; `Ledger: rows: 0`;
   `open eligible issues: unknown (GITHUB_TOKEN not set)`. No token value printed.
 
-### Command 5 (list/run without token are rejected)
+### Command 6 (list/run without token are rejected)
 
 ```
 env -u GITHUB_TOKEN python3 -m runner ... list   # exit 2
@@ -112,7 +122,7 @@ env -u GITHUB_TOKEN python3 -m runner ... run    # exit 2
 | Criterion | Result |
 |---|---|
 | `python -m runner --help` succeeds | PASS (exit 0) |
-| `python -m pytest -q` passes offline | PASS (40 passed; pytest bootstrapped locally) |
+| `python -m pytest -q` passes offline | PASS (42 passed on Windows and WSL2) |
 | Dry-run lists eligible issues without invoking Pi | PASS (tested: invoker not called) |
 | Duplicate issue cannot execute twice | PASS (SQLite UNIQUE constraint; test covers) |
 | Real execution opt-in + human confirmation | PASS (tested: rejected without confirmation) |
@@ -140,3 +150,12 @@ env -u GITHUB_TOKEN python3 -m runner ... run    # exit 2
 - No packages were installed globally; no system settings changed; no services
   created; nothing was pushed or merged. Commits and PR are left for the human
   operator to review.
+
+## 8. Windows follow-up fix
+
+A follow-up fixed a Windows-only SQLite file-lock bug in `runner/ledger.py`
+(open connections were never closed, so `tempfile` cleanup raised `WinError 32`).
+The `Ledger` class now supports context-manager usage, `close()` is idempotent,
+`record()` rolls back cleanly on duplicate, and all tests close their
+connections. Full details and exact command results are in
+`.ai-collaboration/REPORTS/LEDGER_WINDOWS_FIX.md`.

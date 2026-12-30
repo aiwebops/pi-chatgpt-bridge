@@ -32,33 +32,54 @@ class TestLedger(unittest.TestCase):
         )
 
     def test_record_and_is_executed(self):
-        ledger = Ledger(self.db)
-        self.assertFalse(ledger.is_executed("acme/project", 1))
-        ledger.record(self._record())
-        self.assertTrue(ledger.is_executed("acme/project", 1))
+        with Ledger(self.db) as ledger:
+            self.assertFalse(ledger.is_executed("acme/project", 1))
+            ledger.record(self._record())
+            self.assertTrue(ledger.is_executed("acme/project", 1))
 
     def test_duplicate_raises(self):
-        ledger = Ledger(self.db)
-        ledger.record(self._record())
-        with self.assertRaises(DuplicateExecutionError):
+        with Ledger(self.db) as ledger:
             ledger.record(self._record())
+            with self.assertRaises(DuplicateExecutionError):
+                ledger.record(self._record())
 
     def test_unique_key_includes_repository(self):
-        ledger = Ledger(self.db)
-        ledger.record(self._record(repo="acme/project", issue=1))
-        # Same issue number in a different repository is a different task.
-        ledger.record(self._record(repo="acme/other", issue=1))
-        self.assertTrue(ledger.is_executed("acme/project", 1))
-        self.assertTrue(ledger.is_executed("acme/other", 1))
+        with Ledger(self.db) as ledger:
+            ledger.record(self._record(repo="acme/project", issue=1))
+            # Same issue number in a different repository is a different task.
+            ledger.record(self._record(repo="acme/other", issue=1))
+            self.assertTrue(ledger.is_executed("acme/project", 1))
+            self.assertTrue(ledger.is_executed("acme/other", 1))
 
     def test_stats(self):
+        with Ledger(self.db) as ledger:
+            ledger.record(self._record(issue=1, status="executed", exit_code=0))
+            ledger.record(self._record(issue=2, status="failed", exit_code=1))
+            stats = ledger.stats()
+            self.assertEqual(stats["total"], 2)
+            self.assertEqual(stats["by_status"]["executed"], 1)
+            self.assertEqual(stats["by_status"]["failed"], 1)
+
+    def test_close_is_idempotent_and_guards_use_after_close(self):
         ledger = Ledger(self.db)
-        ledger.record(self._record(issue=1, status="executed", exit_code=0))
-        ledger.record(self._record(issue=2, status="failed", exit_code=1))
-        stats = ledger.stats()
-        self.assertEqual(stats["total"], 2)
-        self.assertEqual(stats["by_status"]["executed"], 1)
-        self.assertEqual(stats["by_status"]["failed"], 1)
+        ledger.close()
+        ledger.close()  # must not raise
+        with self.assertRaises(RuntimeError):
+            ledger.is_executed("acme/project", 1)
+        with self.assertRaises(RuntimeError):
+            ledger.record(self._record())
+        with self.assertRaises(RuntimeError):
+            ledger.stats()
+
+    def test_context_manager_closes_on_exception(self):
+        with self.assertRaises(DuplicateExecutionError):
+            with Ledger(self.db) as ledger:
+                ledger.record(self._record())
+                ledger.record(self._record())  # raises; __exit__ still closes
+        # The connection was closed even though an exception was raised, so the
+        # database file is released and can be reopened.
+        with Ledger(self.db) as ledger:
+            self.assertTrue(ledger.is_executed("acme/project", 1))
 
 
 if __name__ == "__main__":

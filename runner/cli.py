@@ -113,8 +113,12 @@ def cmd_list(config: Config, as_json: bool = False) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    executor = Executor(config, client, Ledger(config.db_path))
-    eligible = [i for i in issues if executor.is_eligible(i)]
+    ledger = Ledger(config.db_path)
+    try:
+        executor = Executor(config, client, ledger)
+        eligible = [i for i in issues if executor.is_eligible(i)]
+    finally:
+        ledger.close()
 
     if as_json:
         payload = [

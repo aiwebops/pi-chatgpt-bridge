@@ -49,7 +49,13 @@ CREATE TABLE IF NOT EXISTS executions (
 
 
 class Ledger:
-    """Thin wrapper around a single SQLite table."""
+    """Thin wrapper around a single SQLite table.
+
+    The connection is owned by this object and must be released with
+    :meth:`close` (or by using the instance as a context manager). On Windows,
+    an open SQLite connection holds a file lock, so callers must close the
+    ledger before the database file can be moved or deleted.
+    """
 
     def __init__(self, db_path: str) -> None:
         self.db_path = str(db_path)
@@ -60,11 +66,29 @@ class Ledger:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_SCHEMA)
         self._conn.commit()
+        self._closed = False
 
     def close(self) -> None:
-        self._conn.close()
+        """Release the underlying connection. Safe to call more than once."""
+        if not self._closed:
+            self._conn.close()
+            self._closed = True
+
+    def __enter__(self) -> "Ledger":
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+        # Always close so the database file is released, including on
+        # exceptions raised inside the ``with`` block.
+        self.close()
+        return False  # never suppress exceptions
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("Ledger connection is already closed")
 
     def is_executed(self, repository: str, issue_number: int) -> bool:
+        self._ensure_open()
         row = self._conn.execute(
             "SELECT 1 FROM executions WHERE repository = ? AND issue_number = ?",
             (repository, issue_number),
@@ -72,34 +96,41 @@ class Ledger:
         return row is not None
 
     def record(self, record: ExecutionRecord) -> None:
+        self._ensure_open()
         try:
-            self._conn.execute(
-                """
-                INSERT INTO executions (
-                    repository, issue_number, status, exit_code, started_at,
-                    finished_at, duration_seconds, stdout_path, stderr_path, report_path
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    record.repository,
-                    record.issue_number,
-                    record.status,
-                    record.exit_code,
-                    record.started_at,
-                    record.finished_at,
-                    record.duration_seconds,
-                    record.stdout_path,
-                    record.stderr_path,
-                    record.report_path,
-                ),
-            )
-            self._conn.commit()
+            # ``with conn:`` is a *transaction* context manager: it commits on
+            # success and rolls back on exception. It does NOT close the
+            # connection; closing is handled by ``close()``/``__exit__``.
+            with self._conn:
+                self._conn.execute(
+                    """
+                    INSERT INTO executions (
+                        repository, issue_number, status, exit_code, started_at,
+                        finished_at, duration_seconds, stdout_path, stderr_path, report_path
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        record.repository,
+                        record.issue_number,
+                        record.status,
+                        record.exit_code,
+                        record.started_at,
+                        record.finished_at,
+                        record.duration_seconds,
+                        record.stdout_path,
+                        record.stderr_path,
+                        record.report_path,
+                    ),
+                )
         except sqlite3.IntegrityError:
+            # The transaction was rolled back by the context manager, so the
+            # connection is left in a clean state.
             raise DuplicateExecutionError(
                 f"Issue #{record.issue_number} in {record.repository} is already recorded."
             )
 
     def stats(self) -> dict:
+        self._ensure_open()
         total = self._conn.execute("SELECT COUNT(*) AS n FROM executions").fetchone()["n"]
         by_status = {
             row["status"]: row["n"]
