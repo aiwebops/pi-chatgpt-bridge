@@ -56,3 +56,31 @@ Interpretation:
 Automation requirement:
 - The Runner should publish task state transitions and periodic sanitized heartbeats to GitHub (for example, a dedicated status file or Issue comments) so the operator does not need to copy Pi terminal output into ChatGPT.
 - Until that capability is implemented and tested, Pi must explicitly commit/push its progress reports, or the operator must synchronize them after Pi finishes.
+
+
+## Operator-reported completion snapshot: ROLLJEPA-ENV-001
+
+- Report received: 2026-12-30.
+- Pi reports task status: `DONE`, outcome `READY WITH LIMITATIONS`.
+- Execution was read-only; no install, download, configuration change, rendering, training, branch switch, commit, or push was performed.
+- Hardware reported: Intel Core i9-12900HX; RTX 3080 Ti Laptop GPU with 16 GiB VRAM; WSL2 memory limit 15 GiB; WSL2 disk free 933 GiB; E: drive free 1.1 TiB.
+- CUDA visibility reported working via `nvidia-smi`; PyTorch is absent in WSL2.
+- Local `E:\workspace\Roll-JEPA` checkout is absent. Upstream repository reportedly exists.
+- EGL libraries were found, but rendering was not tested.
+- Six ModelScope archives and HDF5 conversion were proposed as later work, not performed.
+- Four task reports exist locally according to Pi but have not yet been committed or pushed. Therefore GitHub does not yet contain the underlying evidence files.
+- A pre-existing line-ending-only change in `TASKS/ISSUE-1-PI-RUNNER-MVP.md` remains in the local working tree and must not be swept into an unrelated commit.
+
+### Review cautions
+
+1. The reported CPU count needs clarification: Intel's published i9-12900HX specification is 16 cores / 24 threads. The report's "12 cores / 24 threads" may conflate host physical cores with WSL-visible CPU allocation. Preserve raw `lscpu` and Windows processor output and distinguish them in the report.
+2. "CUDA UMD 13.3 available" and `nvidia-smi` visibility do not establish that a compatible PyTorch CUDA runtime is installed; Pi correctly reports `torch` absent.
+3. GPU training feasibility remains unverified until a separately approved smoke test.
+4. No LIBERO source, dataset, or simulation rendering has yet been validated.
+
+### Next gate
+
+- Review the four local reports and resolve the CPU-count discrepancy.
+- Synchronize the four reports to GitHub on a dedicated reporting branch, without including the unrelated line-ending change and without pushing to `main`.
+- Only after reviewing the evidence, issue a separate approval for environment setup, repository clone, dependencies, dataset downloads, and smoke tests.
+- Keep Runner V2 queued and PR #3 unmerged until its separate approval conditions are met.
