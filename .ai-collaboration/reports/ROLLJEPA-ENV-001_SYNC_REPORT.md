@@ -1,7 +1,7 @@
 # ROLLJEPA-ENV-001 — Report Verification & Sync Record
 
 - Task ID: `ROLLJEPA-ENV-001-REPORT-SYNC`
-- Status: `PARTIAL` (reports committed locally; push/PR BLOCKED on credentials)
+- Status: `PUBLISHED_FOR_REVIEW` (branch pushed; Draft PR created)
 - Branch: `reports/rolljepa-env-001` (base: `github/main` @ `c24833e`)
 - Updated at: 2026-12-30 (CST)
 
@@ -35,16 +35,17 @@
 
 ## 3. Git sync status
 
+- Windows Git push succeeded after transient GitHub connectivity failures.
+- Remote branch verified with `git ls-remote`: `0736d3fbac0274ed38ce7cb0c2ac0ef587361b12`.
+- Draft PR created: https://github.com/aiwebops/pi-chatgpt-bridge/pull/4 (base `main`).
+
 - New branch: `reports/rolljepa-env-001` (tracking `github/main`).
 - Independent worktree: `/mnt/e/workspace/pi-chatgpt-bridge-rolljepa-sync`.
 - Primary checkout (`task/pi-runner-mvp`) was not switched or modified.
 - Commit (four reports): `6bf130a98910276e4523c5c9b618ab767f0c0af7`
 - This SYNC_REPORT is committed as a follow-up commit on the same branch.
-- **Push to GitHub: BLOCKED.** WSL git has no GitHub credentials
-  (`GIT_TERMINAL_PROMPT=0` push → `could not read Username for 'https://github.com'`,
-  exit 128). No `GITHUB_TOKEN`/`GH_TOKEN`, no `~/.git-credentials`, no credential
-  helper, no `gh` CLI.
-- **Draft PR: NOT CREATED** (requires the branch to be pushed first).
+- Initial WSL push was blocked because WSL had no GitHub credentials. The operator successfully pushed from Windows PowerShell using the existing Windows Git authentication.
+- Draft PR #4 is now open; it is not merged.
 
 ## 4. Synced file list (exactly four reports)
 
@@ -58,8 +59,5 @@ paths (the upstream config's machine-specific dataset path was redacted).
 
 ## 5. Unresolved items
 
-1. GitHub push requires credentials (operator to push from Windows, or provide
-   `GITHUB_TOKEN`).
-2. Draft PR creation pending the push.
-3. EGL headless render path remains unverified (no render run, per read-only
-   scope).
+1. EGL headless render path remains unverified (no render run, per read-only scope).
+2. The PR is Draft and awaits review; no merge has occurred.
