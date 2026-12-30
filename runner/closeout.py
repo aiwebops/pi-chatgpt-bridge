@@ -1,15 +1,16 @@
-"""Pi Runner — automatic GitHub session closeout.
+"""Pi Runner — automatic GitHub session closeout (hardened).
 
-Integrates the verified WSL2 -> Windows Git Credential Manager -> GitHub push
-path into a safe, idempotent, end-of-task closeout hook.
+Security hardening over INFRA-GIT-AUTH-001:
 
-Design goals:
-- Never print or log credentials.
-- Stage only an explicit allowlist; never ``git add .``.
-- Refuse to run on ``main`` or a detached HEAD.
-- Retry only transient network/TLS failures with bounded backoff.
-- Never force-push; verify the remote SHA after push.
-- Preserve the local commit and mark ``SYNC_PENDING`` if push cannot complete.
+- GCM runs in forced non-interactive mode (``GCM_INTERACTIVE=never``) in
+  addition to ``GIT_TERMINAL_PROMPT=0``.
+- The allowlist is mandatory and explicit; ``"."`` is rejected as too broad.
+- Every ``git add`` / ``commit`` / ``push`` exit code is checked.
+- Pre-existing staged changes are refused so other tasks' files are never mixed.
+- A local state marker makes closeout idempotent: a completed task is closed
+  out exactly once (re-runs short-circuit and never duplicate a commit/push).
+- No reset/rebase/clean/force-push is ever issued; a failed push always
+  preserves the local commit.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 
 # --------------------------------------------------------------------------
-# Errors (classified so the caller can decide whether to retry)
+# Errors
 # --------------------------------------------------------------------------
 
 class CloseoutError(Exception):
@@ -34,7 +35,7 @@ class CloseoutError(Exception):
 
 
 class RefusedOperation(CloseoutError):
-    """A safety rule refused the requested operation (main/detached HEAD, etc.)."""
+    """A safety rule refused the requested operation."""
 
 
 class TransientError(CloseoutError):
@@ -50,7 +51,7 @@ class NonFastForwardError(CloseoutError):
 
 
 class NoChangesError(CloseoutError):
-    """There is nothing to commit (not an error condition for the workflow)."""
+    """There is nothing to commit."""
 
 
 # --------------------------------------------------------------------------
@@ -58,7 +59,6 @@ class NoChangesError(CloseoutError):
 # --------------------------------------------------------------------------
 
 def is_wsl() -> bool:
-    """Best-effort WSL2 detection (read-only)."""
     for path in ("/proc/version", "/proc/sys/kernel/osrelease"):
         try:
             if "microsoft" in Path(path).read_text(encoding="utf-8").lower():
@@ -80,7 +80,6 @@ _SECRET_PATTERNS: Dict[str, str] = {
 
 
 def scan_for_secrets(text: str) -> List[Dict[str, object]]:
-    """Return a list of secret-pattern hits WITHOUT the matched secret text."""
     hits: List[Dict[str, object]] = []
     for line_no, line in enumerate(text.splitlines(), 1):
         for name, pattern in _SECRET_PATTERNS.items():
@@ -90,7 +89,6 @@ def scan_for_secrets(text: str) -> List[Dict[str, object]]:
 
 
 def classify_push_error(stderr: str, returncode: int) -> CloseoutError:
-    """Classify a failed git push into a specific error type."""
     lower = (stderr or "").lower()
     if any(k in lower for k in (
         "authentication failed", "could not read username", "could not read password",
@@ -113,14 +111,14 @@ def classify_push_error(stderr: str, returncode: int) -> CloseoutError:
 
 
 # --------------------------------------------------------------------------
-# Git wrapper (injectable runner for tests)
+# Git wrapper
 # --------------------------------------------------------------------------
 
 RunnerFn = Callable[..., subprocess.CompletedProcess]
 
 
 class Git:
-    """Minimal git wrapper. All calls are non-interactive (GIT_TERMINAL_PROMPT=0)."""
+    """Minimal git wrapper. All calls are non-interactive for both git and GCM."""
 
     def __init__(self, repo_path: str, runner: Optional[RunnerFn] = None) -> None:
         self.repo_path = str(repo_path)
@@ -131,6 +129,7 @@ class Git:
             timeout: int = 60) -> subprocess.CompletedProcess:
         env = os.environ.copy()
         env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GCM_INTERACTIVE"] = "never"  # force GCM into non-interactive mode
         if env_extra:
             env.update(env_extra)
         return self._runner(
@@ -162,27 +161,27 @@ class Git:
         proc = self.run(["rev-parse", "HEAD"])
         return proc.stdout.strip() if proc.returncode == 0 else None
 
-    def status_porcelain(self) -> str:
-        proc = self.run(["status", "--porcelain"])
-        return proc.stdout
-
     def diff_cached_names(self) -> List[str]:
         proc = self.run(["diff", "--cached", "--name-only"])
         if proc.returncode != 0:
-            return []
+            raise CloseoutError(f"git diff --cached failed: {proc.stderr.strip()[:200]}")
         return [ln for ln in proc.stdout.splitlines() if ln]
 
     def diff_cached(self) -> str:
         proc = self.run(["diff", "--cached"])
+        if proc.returncode != 0:
+            raise CloseoutError(f"git diff --cached failed: {proc.stderr.strip()[:200]}")
         return proc.stdout
 
     def add(self, paths: List[str]) -> None:
-        self.run(["add", "--"] + paths)
+        proc = self.run(["add", "--"] + paths)
+        if proc.returncode != 0:
+            raise CloseoutError(f"git add failed (exit {proc.returncode}): {proc.stderr.strip()[:200]}")
 
     def commit(self, message: str) -> None:
         proc = self.run(["commit", "-m", message])
         if proc.returncode != 0:
-            raise CloseoutError(f"commit failed: {proc.stderr.strip()[:200]}")
+            raise CloseoutError(f"git commit failed (exit {proc.returncode}): {proc.stderr.strip()[:200]}")
 
     def push(self, remote: str, branch: str) -> subprocess.CompletedProcess:
         return self.run(
@@ -206,6 +205,7 @@ class Git:
 class CloseoutResult:
     task_id: str
     status: str  # "SYNCED" | "SYNC_PENDING" | "BLOCKED"
+    already_synced: bool = False
     branch: str = ""
     base_commit: str = ""
     local_sha: str = ""
@@ -225,6 +225,7 @@ class CloseoutResult:
         return {
             "task_id": self.task_id,
             "status": self.status,
+            "already_synced": self.already_synced,
             "branch": self.branch,
             "base_commit": self.base_commit,
             "local_sha": self.local_sha,
@@ -243,32 +244,41 @@ class CloseoutResult:
 
 
 class Closeout:
-    """Run the end-of-task closeout workflow once, idempotently."""
+    """Run the end-of-task closeout workflow exactly once per task."""
 
     def __init__(
         self,
         repo_path: str,
+        allowlist: List[str],
         remote: str = "origin",
         branch: Optional[str] = None,
-        allowlist: Optional[List[str]] = None,
         runner: Optional[RunnerFn] = None,
         backoff: Tuple[float, ...] = (10.0, 30.0, 60.0, 120.0),
+        state_path: Optional[str] = None,
     ) -> None:
+        if not allowlist:
+            raise ValueError("allowlist must be explicitly provided (non-empty)")
+        for entry in allowlist:
+            if entry.strip() in ("", "."):
+                raise ValueError(
+                    f"allowlist entry {entry!r} is too broad; provide explicit paths only"
+                )
+        self.allowlist = [e.replace("\\", "/").rstrip("/") for e in allowlist]
         self.git = Git(repo_path, runner=runner)
         self.remote = remote
         self.branch = branch
-        self.allowlist = allowlist or []
         self.backoff = backoff
+        self.state_path = state_path or str(Path(repo_path) / ".closeout-state.json")
 
     # -- preflight ---------------------------------------------------------
     def preflight(self) -> Dict[str, object]:
-        """Check WSL2, HTTP/1.1, and credential helper (no secret exposure)."""
-        info: Dict[str, object] = {
+        helper = self.git.config_get("credential.helper") or ""
+        return {
             "wsl": is_wsl(),
             "http_version": self.git.config_get("http.version") or "",
-            "credential_helper": self.git.config_get("credential.helper") or "",
+            "credential_helper": helper,
+            "gcm": "git-credential-manager" in helper.lower(),
         }
-        return info
 
     def credential_check(self) -> Dict[str, object]:
         """Non-interactive credential probe. Password is NEVER returned/logged."""
@@ -281,7 +291,6 @@ class Closeout:
         m = re.search(r"(?m)^username=(.*)$", out)
         username = m.group(1).strip() if m else None
         has_password = "password=" in out
-        # Deliberately do NOT surface the password value.
         return {"ok": bool(username and has_password), "username": username,
                 "reason": "" if (username and has_password) else "no stored credential"}
 
@@ -296,11 +305,25 @@ class Closeout:
             raise RefusedOperation("could not determine current branch")
         return branch
 
-    # -- staging + commit --------------------------------------------------
+    # -- staging -----------------------------------------------------------
+    def check_staging_clean(self) -> None:
+        existing = self.git.diff_cached_names()
+        if existing:
+            raise RefusedOperation(
+                f"pre-existing staged changes detected; refusing to mix: {existing}"
+            )
+
+    def _allowed(self, path: str) -> bool:
+        norm = path.replace("\\", "/").rstrip("/")
+        for allowed in self.allowlist:
+            if norm == allowed or norm.startswith(allowed + "/"):
+                return True
+        return False
+
     def stage_allowlisted(self, paths: List[str]) -> List[str]:
-        """Stage only allowlisted paths and verify nothing else is staged."""
         if not paths:
             return []
+        self.check_staging_clean()
         for p in paths:
             if not self._allowed(p):
                 raise RefusedOperation(f"path not in allowlist: {p}")
@@ -311,18 +334,7 @@ class Closeout:
                 raise RefusedOperation(f"unexpected staged path: {name}")
         return staged
 
-    def _allowed(self, path: str) -> bool:
-        if not self.allowlist:
-            return True
-        norm = path.replace("\\", "/").rstrip("/")
-        for allowed in self.allowlist:
-            a = allowed.replace("\\", "/").rstrip("/")
-            if norm == a or norm.startswith(a + "/") or a == ".":
-                return True
-        return False
-
     def commit(self, message: str) -> Optional[str]:
-        """Commit staged changes; return SHA, or None if nothing to commit."""
         staged = self.git.diff_cached_names()
         if not staged:
             raise NoChangesError("no staged changes; refusing to create an empty commit")
@@ -333,7 +345,7 @@ class Closeout:
     def push_with_retry(self, branch: str) -> List[Dict[str, str]]:
         attempts: List[Dict[str, str]] = []
         last_error: CloseoutError = CloseoutError("no attempt made")
-        delays = list(self.backoff) + [None]  # final attempt has no wait after
+        delays = list(self.backoff) + [None]
         for i, delay in enumerate(delays, 1):
             proc = self.git.push(self.remote, branch)
             if proc.returncode == 0:
@@ -350,10 +362,21 @@ class Closeout:
         raise last_error
 
     def verify_remote_sha(self, branch: str, local_sha: str) -> Optional[str]:
-        remote_sha = self.git.ls_remote_sha(self.remote, branch)
-        if remote_sha and remote_sha == local_sha:
-            return remote_sha
-        return remote_sha  # may be None or a different SHA; caller decides
+        return self.git.ls_remote_sha(self.remote, branch)
+
+    # -- state marker (idempotency) ---------------------------------------
+    def _load_state(self) -> Dict[str, dict]:
+        try:
+            return json.loads(Path(self.state_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def _save_state(self, state: Dict[str, dict]) -> None:
+        try:
+            Path(self.state_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(self.state_path).write_text(json.dumps(state, indent=2), encoding="utf-8")
+        except OSError:
+            pass  # local state is best-effort; never blocks the workflow
 
     # -- full workflow -----------------------------------------------------
     def run(
@@ -371,6 +394,16 @@ class Closeout:
         result.credential_helper = self.git.config_get("credential.helper") or ""
         result.tests = tests or []
         result.base_commit = self.git.head_sha() or ""
+
+        # Idempotency: a task already closed out must not run again.
+        state = self._load_state()
+        if state.get(task_id, {}).get("status") == "SYNCED":
+            result.status = "SYNCED"
+            result.already_synced = True
+            result.local_sha = self.git.head_sha() or ""
+            result.remote_sha = result.local_sha
+            result.finished_at = _now_iso()
+            return result
 
         try:
             branch = self.check_state()
@@ -390,13 +423,14 @@ class Closeout:
                 local_sha = self.commit(commit_message)
                 result.local_sha = local_sha or ""
             except NoChangesError:
-                # Nothing to commit; verify remote matches current HEAD.
                 result.local_sha = self.git.head_sha() or ""
                 local_sha = result.local_sha
 
             if not push:
                 result.status = "SYNC_PENDING"
                 result.finished_at = _now_iso()
+                state[task_id] = {"status": result.status, "sha": result.local_sha}
+                self._save_state(state)
                 return result
 
             try:
@@ -418,6 +452,10 @@ class Closeout:
         except (RefusedOperation, CloseoutError) as exc:
             result.status = "BLOCKED"
             result.error = str(exc)
+
+        # Record local state (best-effort). The local commit is never discarded.
+        state[task_id] = {"status": result.status, "sha": result.local_sha}
+        self._save_state(state)
 
         result.finished_at = _now_iso()
         return result

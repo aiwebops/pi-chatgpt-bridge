@@ -1,6 +1,7 @@
 """Entry point for ``python -m runner``.
 
-Currently exposes the ``closeout`` subcommand for end-of-task report sync.
+Exposes the ``closeout`` subcommand — the explicit end-of-task lifecycle hook.
+The allowlist is mandatory and explicit; there is no default ``"."``.
 """
 
 import argparse
@@ -19,10 +20,10 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("closeout", help="Commit and push task-end reports safely")
-    p.add_argument("--task-id", required=True, help="Task ID (e.g. INFRA-GIT-AUTH-001)")
+    p.add_argument("--task-id", required=True, help="Task ID (e.g. INFRA-GIT-AUTH-002)")
     p.add_argument("--message", required=True, help="Commit message")
-    p.add_argument("--allowlist", nargs="*", default=None,
-                   help="Allowlisted paths/prefixes to stage")
+    p.add_argument("--allowlist", nargs="*", required=True,
+                   help="Explicit allowlisted paths/prefixes to stage (required)")
     p.add_argument("--file", nargs="*", default=None,
                    help="Explicit files to stage (must be within allowlist)")
     p.add_argument("--no-push", action="store_true", help="Commit only, do not push")
@@ -36,10 +37,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command != "closeout":
         return 2
 
-    allowlist = args.allowlist if args.allowlist is not None else ["."]
     files = args.file if args.file is not None else []
 
-    closeout = Closeout(repo_path=args.repo, allowlist=allowlist)
+    try:
+        closeout = Closeout(repo_path=args.repo, allowlist=args.allowlist)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
     result = closeout.run(
         task_id=args.task_id,
         commit_message=args.message,
@@ -52,6 +57,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         print(f"task_id={result.task_id}")
         print(f"status={result.status}")
+        print(f"already_synced={result.already_synced}")
         print(f"branch={result.branch}")
         print(f"local_sha={result.local_sha}")
         print(f"remote_sha={result.remote_sha}")

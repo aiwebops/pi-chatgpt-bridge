@@ -1,8 +1,7 @@
 """Pi Runner package.
 
-This branch adds the automatic GitHub session closeout workflow
-(``runner.closeout``), which safely commits and pushes task-end reports using
-the verified WSL2 -> Windows Git Credential Manager -> GitHub path.
+This branch hardens the automatic GitHub session closeout workflow
+(``runner.closeout``) introduced in INFRA-GIT-AUTH-001.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

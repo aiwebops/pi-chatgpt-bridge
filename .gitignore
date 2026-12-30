@@ -19,3 +19,6 @@ venv/
 
 # Logs and generated reports
 *.log
+
+# Closeout local state marker (idempotency)
+.closeout-state*.json
